@@ -20,6 +20,7 @@ jobs:
         run: |
           $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
           $rc = Get-ChildItem $sdkBin -Directory |
+            Where-Object { $_.Name -match '^\d+(\.\d+){3}$' } |
             Sort-Object { [version]$_.Name } -Descending |
             ForEach-Object { Join-Path $_.FullName 'x64/rc.exe' } |
             Where-Object { Test-Path -LiteralPath $_ } |
