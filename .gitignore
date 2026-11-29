@@ -1,0 +1,7 @@
+/target/
+/.cargo-home/
+/.rustup-home/
+/llvm-mingw-*/
+/mingw64/
+/HUB.exe
+/HUB-atualizado.exe
