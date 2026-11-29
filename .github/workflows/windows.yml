@@ -11,6 +11,8 @@ permissions:
 jobs:
   build:
     runs-on: windows-2022
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -36,10 +38,30 @@ jobs:
           cargo build --locked --release --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item 'target/x86_64-pc-windows-msvc/release/hub-blizzard-kysona.exe' 'HUB.exe'
+      - name: Compilar o instalador
+        shell: pwsh
+        run: |
+          $innoSetup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          $innoDir = Join-Path $env:RUNNER_TEMP 'Inno Setup'
+          $download = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+          Invoke-WebRequest -Uri $download -OutFile $innoSetup
+          if ((Get-FileHash -LiteralPath $innoSetup -Algorithm SHA256).Hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') {
+            throw 'O arquivo do Inno Setup difere do publicado.'
+          }
+          $install = Start-Process -FilePath $innoSetup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CURRENTUSER /DIR=""$innoDir""" -WindowStyle Hidden -Wait -PassThru
+          if ($install.ExitCode -ne 0) { exit $install.ExitCode }
+          $version = ((Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches[0].Groups[1].Value)
+          & (Join-Path $innoDir 'ISCC.exe') "/DHubVersion=$version" 'installer/hub.iss'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Testar a instalação e os atalhos
+        shell: pwsh
+        run: ./installer/smoke-test.ps1 -Installer (Resolve-Path 'dist/Hub-de-perifericos-Setup.exe').Path
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Hub-de-perifericos-Windows
-          path: HUB.exe
+          path: |
+            HUB.exe
+            dist/Hub-de-perifericos-Setup.exe
           if-no-files-found: error
 
   release:
@@ -57,4 +79,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release create "$RELEASE_TAG" HUB.exe --verify-tag --title "Hub de periféricos $RELEASE_TAG" --notes "Hub de periféricos para Windows."
+        run: gh release create "$RELEASE_TAG" dist/Hub-de-perifericos-Setup.exe HUB.exe --verify-tag --title "Hub de periféricos $RELEASE_TAG" --notes "Hub de periféricos para Windows. O instalador cria um atalho na área de trabalho e oferece abertura automática com o Windows."
